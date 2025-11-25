@@ -5,11 +5,13 @@ from pathlib import Path
 from datetime import datetime, timezone
 import pandas as pd
 
-# Carpeta landing y docs
+# Carpeta landing, docs y standard
 ROOT = Path(__file__).resolve().parents[1]
 LANDING = ROOT / "landing"
 DOCS = ROOT / "docs"
-DOCS.mkdir(parents=True, exist_ok=True)
+STANDARD = ROOT / "standard"
+DOCS.mkdir(parents=True, exist_ok=True)       # Para quality_metrics.json y schema.md
+STANDARD.mkdir(parents=True, exist_ok=True)  # Para parquet files
 
 # --- Helper Functions ---
 
@@ -83,6 +85,8 @@ def merge_title_subtitle(row):
 def consolidate_duplicates(df):
     grouped = []
     for merge_key, group in df.groupby("merge_key"):
+        if "ts_ultima_actualizacion" not in group.columns:
+            group["ts_ultima_actualizacion"] = datetime.now(timezone.utc).isoformat()
         group = group.sort_values(
             by=["fuente_ganadora", "ts_ultima_actualizacion"],
             ascending=[True, False]
@@ -115,6 +119,22 @@ def generate_final_book_id(row):
         return row["isbn10"]
     return hashlib.sha256(f"{normalize_text(row['titulo'])}|{normalize_text(row['autor_principal'])}".encode('utf-8')).hexdigest()[:16]
 
+# --- Generar schema.md a partir de dim_book ---
+def generate_schema(df, path: Path):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("# Schema dim_book\n\n")
+        f.write("| Column | Data Type | Nulls | Unique |\n")
+        f.write("|--------|-----------|-------|--------|\n")
+        for col in df.columns:
+            dtype = str(df[col].dtype)
+            nulls = df[col].isnull().sum()
+            # Convertir listas a strings antes de contar únicos
+            if df[col].apply(lambda x: isinstance(x, list)).any():
+                unique = df[col].apply(lambda x: str(x) if isinstance(x, list) else x).nunique(dropna=True)
+            else:
+                unique = df[col].nunique(dropna=True)
+            f.write(f"| {col} | {dtype} | {nulls} | {unique} |\n")
+
 # --- Main Pipeline ---
 def main():
     print("DEBUG: Archivos en landing:", list(LANDING.glob("*")))
@@ -138,7 +158,7 @@ def main():
             isbn10 = clean_isbn(safe_str(row.get('isbn10')))
             isbn13 = clean_isbn(safe_str(row.get('isbn13')))
 
-            # Merge key temporal (para consolidación)
+            # Merge key temporal
             if isbn13:
                 merge_key = isbn13
             elif isbn10:
@@ -206,14 +226,15 @@ def main():
 
     if not df_all.empty:
         df_dim = consolidate_duplicates(df_all)
-        # Generar book_id definitivo
         df_dim['book_id'] = df_dim.apply(generate_final_book_id, axis=1)
     else:
         df_dim = pd.DataFrame()
 
-    df_dim.to_parquet(DOCS / "dim_book.parquet", index=False)
-    df_detail.to_parquet(DOCS / "book_source_detail.parquet", index=False)
+    # Guardar parquet en standard/
+    df_dim.to_parquet(STANDARD / "dim_book.parquet", index=False)
+    df_detail.to_parquet(STANDARD / "book_source_detail.parquet", index=False)
 
+    # Guardar metrics en docs/
     metrics = {
         "percent_valid_rows": round(len(df_dim)/len(df_detail)*100,2) if len(df_detail)>0 else 0,
         "duplicates_found": len(df_detail) - len(df_dim),
@@ -223,7 +244,11 @@ def main():
     with open(DOCS / "quality_metrics.json", "w", encoding="utf-8") as f:
         json.dump(metrics, f, ensure_ascii=False, indent=2)
 
-    print("[OK] Pipeline completado con merge de duplicados y book_id post-merge. Artefactos en docs/")
+    # Generar schema.md en docs/
+    if not df_dim.empty:
+        generate_schema(df_dim, DOCS / "schema.md")
+
+    print("[OK] Pipeline completado. Parquet en standard/, metrics y schema en docs/")
 
 if __name__ == "__main__":
     main()
