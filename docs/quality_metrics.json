@@ -1,0 +1,35 @@
+{
+  "percent_valid_rows": 96.15,
+  "duplicates_found": 1,
+  "nulls_by_column": {
+    "merge_key": 0,
+    "titulo": 0,
+    "titulo_normalizado": 0,
+    "autor_principal": 0,
+    "autores": 0,
+    "fuente_ganadora": 0,
+    "editorial": 13,
+    "anio_publicacion": 13,
+    "fecha_publicacion": 12,
+    "idioma": 12,
+    "isbn10": 13,
+    "isbn13": 13,
+    "paginas": 12,
+    "formato": 12,
+    "categoria": 0,
+    "precio": 20,
+    "moneda": 20,
+    "ts_ultima_actualizacion": 0,
+    "source_autores": 0,
+    "source_categoria": 0,
+    "source_fecha_publicacion": 24,
+    "source_idioma": 24,
+    "source_paginas": 24,
+    "source_formato": 24,
+    "book_id": 0
+  },
+  "rows_by_source": {
+    "goodreads_books": 13,
+    "googlebooks_books": 13
+  }
+}
